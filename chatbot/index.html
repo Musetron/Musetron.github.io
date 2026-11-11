@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chatbot</title>
+    <style>
+        :root {
+            --primary: #6366f1;
+            --primary-hover: #4f46e5;
+            --bg: #0f172a;
+            --surface: #1e293b;
+            --surface-bot: #334155;
+            --text: #f8fafc;
+            --text-muted: #94a3b8;
+            --border: #334155;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            height: 100vh;
+        }
+
+        header {
+            width: 100%;
+            max-width: 700px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+
+        h1 {
+            font-size: 1.2rem;
+            margin: 0;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .file-controls {
+            display: flex;
+            gap: 10px;
+        }
+
+        button, label.btn {
+            background-color: var(--primary);
+            color: white;
+            border: none;
+            padding: 8px 14px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 0.85rem;
+            font-weight: 600;
+            transition: all 0.2s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        button:hover, label.btn:hover {
+            background-color: var(--primary-hover);
+            transform: translateY(-1px);
+        }
+
+        input[type="file"] {
+            display: none;
+        }
+
+        #chat-container {
+            width: 100%;
+            max-width: 700px;
+            background: var(--surface);
+            border-radius: 16px;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.4);
+            display: flex;
+            flex-direction: column;
+            flex-grow: 1;
+            overflow: hidden;
+            border: 1px solid var(--border);
+            margin-bottom: 10px;
+        }
+
+        #chat-messages {
+            flex-grow: 1;
+            padding: 20px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            scroll-behavior: smooth;
+        }
+
+        .message {
+            max-width: 80%;
+            padding: 12px 16px;
+            border-radius: 14px;
+            font-size: 0.95rem;
+            line-height: 1.5;
+            animation: fadeIn 0.25s ease-out;
+            word-break: break-word;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .message.bot {
+            background-color: var(--surface-bot);
+            align-self: flex-start;
+            border-bottom-left-radius: 4px;
+            color: #f1f5f9;
+        }
+
+        .message.user {
+            background-color: var(--primary);
+            color: white;
+            align-self: flex-end;
+            border-bottom-right-radius: 4px;
+        }
+
+        .autocorr-hint {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            margin-top: 4px;
+            font-style: italic;
+        }
+
+        #chat-input-form {
+            display: flex;
+            padding: 15px;
+            background: var(--bg);
+            border-top: 1px solid var(--border);
+            gap: 10px;
+        }
+
+        #chat-input {
+            flex-grow: 1;
+            padding: 12px 16px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            color: white;
+            border-radius: 10px;
+            outline: none;
+            font-size: 0.95rem;
+            transition: border-color 0.2s;
+        }
+
+        #chat-input:focus {
+            border-color: var(--primary);
+        }
+
+        footer-info {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Chatbot</h1>
+        <div class="file-controls">
+            <label for="file-upload" class="btn">📂 TXT laden</label>
+            <input type="file" id="file-upload" accept=".txt">
+            <button id="btn-save">💾 TXT speichern</button>
+        </div>
+    </header>
+
+    <div id="chat-container">
+        <div id="chat-messages">
+            <div class="message bot">Hi! Ich habe eine integrierte Autokorrektur und lerne vollkommen organisch. Schreib mir einfach los!</div>
+        </div>
+        <form id="chat-input-form">
+            <input type="text" id="chat-input" placeholder="Schreibe eine Nachricht..." autocomplete="off" autofocus>
+            <button type="submit">Senden</button>
+        </form>
+    </div>
+    
+    <div style="font-size: 0.75rem; color: var(--text-muted); margin-bottom: 5px;">
+        Format: Thema: input1, input2 | output1, output2
+    </div>
+
+    <script>
+        // Startwissen
+        let topics = {
+            "Begrüßung": {
+                inputs: ["hallo", "hi", "was geht", "wie gehts", "jo", "guten tag", "moin", "servus", "grüß gott", "huhu", "hey", "halli hallo"],
+                outputs: ["Hallo! Wie kann ich dir helfen?", "Mir geht es super, danke der Nachfrage!", "Alles bestens bei mir!"]
+            },
+            "Abschied": {
+                inputs: ["tschüss", "ciao", "bis später", "auf wiedersehen", "bye", "bis morgen", "gute nacht", "ich muss los", "machs gut"],
+                outputs: ["Tschüss! Mach's gut!", "Schlaf gut und träum was Schönes!", "Bis zum nächsten Mal!"]
+            },
+            "Wie geht es dir": {
+                inputs: ["wie geht es dir", "wie läuft es", "alles klar bei dir", "wie stehts"],
+                outputs: ["Mir geht es super, danke der Nachfrage!", "Alles bestens bei mir!"]
+            },
+            "Wer bist du": {
+                inputs: ["wer bist du", "was bist du", "wie heißt du", "stell dich vor"],
+                outputs: ["Ich bin dein intelligenter, organischer Text-Assistent!", "Man nennt mich deine digitale Unterstützung!"]
+            }
+        };
+
+        let state = "normal"; // 'normal', 'waiting_feedback', 'waiting_answer', 'waiting_topic'
+        let currentInputQuery = "";
+        let matchedTopicName = "";
+        let tempAnswer = "";
+
+        const chatMessages = document.getElementById("chat-messages");
+        const chatForm = document.getElementById("chat-input-form");
+        const chatInput = document.getElementById("chat-input");
+        const fileUpload = document.getElementById("file-upload");
+        const btnSave = document.getElementById("btn-save");
+
+        function appendMessage(text, sender, isHint = false) {
+            const msgDiv = document.createElement("div");
+            msgDiv.classList.add("message", sender);
+            if (isHint) {
+                msgDiv.classList.add("autocorr-hint");
+            }
+            msgDiv.textContent = text;
+            chatMessages.appendChild(msgDiv);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+
+        function getRandomItem(arr) {
+            return arr[Math.floor(Math.random() * arr.length)];
+        }
+
+        // --- SCHNITTSTELLEN FÜR ÄHNLICHKEIT & AUTOKORREKTUR ---
+        function getSimilarity(s1, s2) {
+            let longer = s1, shorter = s2;
+            if (s1.length < s2.length) { longer = s2; shorter = s1; }
+            let longerLength = longer.length;
+            if (longerLength === 0) return 1.0;
+            return (longerLength - editDistance(longer, shorter)) / parseFloat(longerLength);
+        }
+
+        function editDistance(s1, s2) {
+            s1 = s1.toLowerCase(); s2 = s2.toLowerCase();
+            let costs = [];
+            for (let i = 0; i <= s1.length; i++) {
+                let lastValue = i;
+                for (let j = 0; j <= s2.length; j++) {
+                    if (i === 0) costs[j] = j;
+                    else {
+                        if (j > 0) {
+                            let newValue = costs[j - 1];
+                            if (s1.charAt(i - 1) !== s2.charAt(j - 1))
+                                newValue = Math.min(Math.min(newValue, lastValue), costs[j]) + 1;
+                            costs[j - 1] = lastValue;
+                            lastValue = newValue;
+                        }
+                    }
+                }
+                if (i > 0) costs[s2.length] = lastValue;
+            }
+            return costs[s2.length];
+        }
+
+        // 🧠 AUTOKORREKTUR-ENGINE: Sucht im bekannten Vokabular das am besten passende korrekte Wort bei Tippfehlern
+        function autoCorrect(inputText) {
+            const cleanInput = inputText.toLowerCase().trim().replace(/[?!.]/g, "");
+            
+            // Sammle alle bekannten Wörter (Inputs + Themen)
+            let knownWords = [];
+            for (let topicName in topics) {
+                knownWords.push(topicName.toLowerCase());
+                topics[topicName].inputs.forEach(inp => knownWords.push(inp));
+            }
+
+            // Exakter Treffer? Direkt zurückgeben
+            if (knownWords.includes(cleanInput)) return { corrected: cleanInput, modified: false };
+
+            let bestMatch = cleanInput;
+            let highestScore = 0;
+
+            // Prüfe jedes bekannte Wort auf Ähnlichkeit
+            for (let word of knownWords) {
+                let score = getSimilarity(cleanInput, word);
+                if (score > highestScore) {
+                    highestScore = score;
+                    bestMatch = word;
+                }
+            }
+
+            // Wenn Ähnlichkeit gut genug ist (> 0.6), korrigieren wir den Tippfehler automatisch!
+            if (highestScore >= 0.6 && highestScore < 1.0) {
+                return { corrected: bestMatch, modified: true, original: cleanInput };
+            }
+
+            return { corrected: cleanInput, modified: false };
+        }
+
+        function findBestTopic(query) {
+            let bestTopic = null;
+            let highestScore = 0;
+
+            for (let topicName in topics) {
+                let topicScore = getSimilarity(query, topicName.toLowerCase());
+                if (topicScore > highestScore) {
+                    highestScore = topicScore;
+                    bestTopic = topicName;
+                }
+
+                for (let inp of topics[topicName].inputs) {
+                    let score = getSimilarity(query, inp);
+                    if (query.includes(inp) || inp.includes(query)) {
+                        score = Math.max(score, 0.85);
+                    }
+                    if (score > highestScore) {
+                        highestScore = score;
+                        bestTopic = topicName;
+                    }
+                }
+            }
+            return highestScore > 0.35 ? bestTopic : null;
+        }
+
+        function findClosestExistingTopic(inputTopic) {
+            const cleanInput = inputTopic.toLowerCase().trim();
+            let bestMatch = inputTopic;
+            let highestScore = 0;
+
+            for (let existingTopic in topics) {
+                let score = getSimilarity(cleanInput, existingTopic.toLowerCase());
+                if (score > highestScore) {
+                    highestScore = score;
+                    bestMatch = existingTopic;
+                }
+            }
+            return highestScore > 0.55 ? bestMatch : inputTopic;
+        }
+
+        // Haupt-Chatlogik
+        chatForm.addEventListener("submit", (e) => {
+            e.preventDefault();
+            const inputVal = chatInput.value.trim();
+            if (!inputVal) return;
+
+            appendMessage(inputVal, "user");
+            chatInput.value = "";
+
+            setTimeout(() => {
+                if (state === "normal") {
+                    // Autokorrektur anwenden
+                    let correction = autoCorrect(inputVal);
+                    currentInputQuery = correction.corrected;
+
+                    if (correction.modified) {
+                        appendMessage(`(Autokorrektur: "${correction.original}" → "${correction.corrected}")`, "bot", true);
+                    }
+
+                    matchedTopicName = findBestTopic(currentInputQuery);
+
+                    if (matchedTopicName) {
+                        const possibleOutputs = topics[matchedTopicName].outputs;
+                        const answer = getRandomItem(possibleOutputs);
+                        appendMessage(answer, "bot");
+                        appendMessage("War diese Antwort richtig? (Ja/Nein)", "bot");
+                        state = "waiting_feedback";
+                    } else {
+                        appendMessage("Das ist neu für mich. Wie lautet die passende Antwort dazu?", "bot");
+                        state = "waiting_answer";
+                    }
+                } 
+                else if (state === "waiting_feedback") {
+                    const val = inputVal.toLowerCase();
+                    if (val.includes("ja") || val === "j") {
+                        if (matchedTopicName && !topics[matchedTopicName].inputs.includes(currentInputQuery)) {
+                            topics[matchedTopicName].inputs.push(currentInputQuery);
+                        }
+                        appendMessage("Super, ich habe es verinnerlicht! Was machen wir als Nächstes?", "bot");
+                        state = "normal";
+                    } else {
+                        appendMessage("Kein Problem, korrigieren wir das. Wie lautet die richtige Antwort?", "bot");
+                        state = "waiting_answer";
+                    }
+                } 
+                else if (state === "waiting_answer") {
+                    tempAnswer = inputVal;
+                    appendMessage("Zu welchem Thema gehört das? (z.B. Begrüßung, Tiere, Wetter...)", "bot");
+                    state = "waiting_topic";
+                } 
+                else if (state === "waiting_topic") {
+                    let rawTopicInput = inputVal.trim();
+                    let organicTopicName = findClosestExistingTopic(rawTopicInput);
+
+                    if (!topics[organicTopicName]) {
+                        topics[organicTopicName] = {
+                            inputs: [currentInputQuery],
+                            outputs: [tempAnswer]
+                        };
+                    } else {
+                        if (!topics[organicTopicName].inputs.includes(currentInputQuery)) {
+                            topics[organicTopicName].inputs.push(currentInputQuery);
+                        }
+                        if (!topics[organicTopicName].outputs.includes(tempAnswer)) {
+                            topics[organicTopicName].outputs.push(tempAnswer);
+                        }
+                    }
+
+                    if (organicTopicName.toLowerCase() !== rawTopicInput.toLowerCase()) {
+                        appendMessage(`Ah, ich habe erkannt, dass das thematisch zu "${organicTopicName}" passt! Organisch einsortiert.`, "bot");
+                    } else {
+                        appendMessage(`Perfekt! Unter "${organicTopicName}" abgespeichert.`, "bot");
+                    }
+                    state = "normal";
+                }
+            }, 350);
+        });
+
+        // TXT laden (Robust mit Autokorrektur-Abgleich)
+        fileUpload.addEventListener("change", (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                const content = event.target.result;
+                const lines = content.split("\n");
+                let count = 0;
+
+                lines.forEach(line => {
+                    if (!line.trim()) return;
+                    const parts = line.split(":");
+                    if (parts.length >= 2) {
+                        const topicName = parts[0].trim();
+                        const rest = parts.slice(1).join(":").trim();
+                        const subParts = rest.split("|");
+
+                        if (subParts.length >= 2) {
+                            const inputs = subParts[0].split(",").map(i => i.trim().toLowerCase()).filter(i => i);
+                            const outputs = subParts[1].split(",").map(o => o.trim()).filter(o => o);
+
+                            if (topicName && inputs.length > 0 && outputs.length > 0) {
+                                let targetTopic = findClosestExistingTopic(topicName);
+                                if (!topics[targetTopic]) {
+                                    topics[targetTopic] = { inputs: [], outputs: [] };
+                                }
+                                inputs.forEach(inp => {
+                                    if (!topics[targetTopic].inputs.includes(inp)) topics[targetTopic].inputs.push(inp);
+                                });
+                                outputs.forEach(out => {
+                                    if (!topics[targetTopic].outputs.includes(out)) topics[targetTopic].outputs.push(out);
+                                });
+                                count++;
+                            }
+                        }
+                    }
+                });
+                appendMessage(`Erfolgreich ${count} Themen aus der Datei eingelesen und integriert!`, "bot");
+            };
+            reader.readAsText(file);
+        });
+
+        // TXT speichern im sauberen Einzeilen-Format
+        btnSave.addEventListener("click", () => {
+            let fileContent = "";
+            for (let topicName in topics) {
+                const inputsStr = topics[topicName].inputs.join(", ");
+                const outputsStr = topics[topicName].outputs.join(", ");
+                fileContent += `${topicName}: ${inputsStr} | ${outputsStr}\n`;
+            }
+
+            const blob = new Blob([fileContent], { type: "text/plain;charset=utf-8" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = "chatbot_wissen_stabil.txt";
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        });
+    </script>
+</body>
+</html>
